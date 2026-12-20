@@ -121,7 +121,7 @@ $('undo').onclick = () => {
   $('undo').hidden = history.length < 2;
 };
 try { $('token').value = localStorage.getItem('hf_token') || ''; } catch {}
-$('token').onchange = () => { try { localStorage.setItem('hf_token', $('token').value.trim()); } catch {} };
+$('token').oninput = () => { try { localStorage.setItem('hf_token', $('token').value.trim()); } catch {} };
 
 function busy(text) {
   $('busy').hidden = !text;
@@ -384,8 +384,8 @@ $('gen').onclick = async () => {
 
     busy('Подключаюсь к серверу Hugging Face…');
     const { Client, handle_file } = await import(GRADIO);
-    let token = '';
-    try { token = localStorage.getItem('hf_token') || ''; } catch {}
+    let token = $('token').value.trim();
+    try { token ||= localStorage.getItem('hf_token') || ''; } catch {}
     const client = await Client.connect(SPACE, token ? { hf_token: token } : {});
     busy('ИИ рисует новую причёску, обычно 20–60 секунд…');
     const prompt = `${s.prompt}${hint ? ', ' + hint : ''}. Photorealistic portrait photo, natural hair with sharp detailed strands, keep the original hair color and lighting`;
