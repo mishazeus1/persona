@@ -69,6 +69,7 @@ document.addEventListener('click', (e) => {
   if (st) {
     style = STYLES.find((s) => s.id === st.dataset.style);
     for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', b === st);
+    if (current && !$('gen').disabled) $('gen').click();
   }
 });
 function setSlider(k, v) {
