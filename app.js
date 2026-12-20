@@ -12,10 +12,10 @@ const SPACE = 'black-forest-labs/FLUX.1-Fill-dev';
 const MAX = 1600;
 
 const STYLES = [
-  { id: 'curls', name: 'Объём и кудри', note: 'крупные упругие локоны', prompt: 'voluminous bouncy curly hair with big defined curls', grow: 0.2, down: 0.4 },
-  { id: 'blowout', name: 'Объём и гладкость', note: 'гладкая укладка с объёмом', prompt: 'voluminous smooth glossy blowout hair with soft bounce', grow: 0.14, down: 0.2 },
+  { id: 'curls', name: 'Объём и кудри', note: 'крупные упругие локоны', prompt: 'big voluminous curly hair, many defined bouncy spiral curls and ringlets all over the head, lots of volume', grow: 0.32, down: 0.5 },
+  { id: 'blowout', name: 'Объём и гладкость', note: 'гладкая укладка с объёмом', prompt: 'big bouncy voluminous blowout hairstyle, smooth glossy hair with lifted roots and rounded volume', grow: 0.22, down: 0.2 },
   { id: 'long', name: 'Длинные гладкие', note: 'прямые, ниже плеч', prompt: 'long sleek straight glossy hair falling well below the shoulders', grow: 0.07, down: 1.4 },
-  { id: 'waves', name: 'Лёгкие волны', note: 'мягкие волны, чуть объёма', prompt: 'soft loose waves with gentle natural volume', grow: 0.1, down: 0.3 },
+  { id: 'waves', name: 'Лёгкие волны', note: 'мягкие волны, чуть объёма', prompt: 'soft loose wavy hair with clear S-shaped waves and gentle volume', grow: 0.16, down: 0.3 },
 ];
 const FACE_SLIDERS = [['skin', 'Гладкость кожи', 50], ['glow', 'Сияние', 15], ['eyes', 'Выразительность глаз', 30], ['lips', 'Цвет губ', 0]];
 const HAIR_SLIDERS = [['hsmooth', 'Гладкость', 0], ['shine', 'Блеск', 0], ['tex', 'Текстура', 0], ['hcolor', 'Окрашивание', 0]];
@@ -350,7 +350,7 @@ $('gen').onclick = async () => {
     try { token = localStorage.getItem('hf_token') || ''; } catch {}
     const client = await Client.connect(SPACE, token ? { hf_token: token } : {});
     busy('ИИ рисует новую причёску, обычно 20–60 секунд…');
-    const prompt = `photo of a person with ${s.prompt}, same hair color as before, photorealistic natural hair, sharp detailed strands, same lighting${hint ? ', ' + hint : ''}`;
+    const prompt = `${s.prompt}${hint ? ', ' + hint : ''}. Photorealistic portrait photo, natural hair with sharp detailed strands, keep the original hair color and lighting`;
     const res = await client.predict('/infer', {
       edit_images: { background: handle_file(bgBlob), layers: [handle_file(mkBlob)], composite: handle_file(bgBlob) },
       prompt, seed: 0, randomize_seed: true, width: sw, height: sh, guidance_scale: 30, num_inference_steps: 28,
