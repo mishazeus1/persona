@@ -24,7 +24,7 @@ const STYLES = [
 ];
 const AI_SLIDERS = [['vol', 'Объём', 0, 100], ['curl', 'Кудрявость', 0, 100], ['len', 'Длина: короче ← → длиннее', -100, 100], ['gloss', 'Блеск', 0, 100]];
 
-const FACE_SLIDERS = [['skin', 'Гладкость кожи', 50], ['glow', 'Сияние', 15], ['eyes', 'Выразительность глаз', 30], ['lips', 'Цвет губ', 0]];
+const FACE_SLIDERS = [['skin', 'Гладкость кожи', 25], ['glow', 'Сияние', 15], ['eyes', 'Выразительность глаз', 30], ['lips', 'Цвет губ', 0]];
 const HAIR_SLIDERS = [['hsmooth', 'Гладкость', 0], ['shine', 'Блеск', 0], ['tex', 'Текстура', 0], ['hcolor', 'Окрашивание', 0]];
 const LIP_COLORS = ['#c2185b', '#e0566b', '#a83a3a', '#d98a7a', '#7b1f3a'];
 const HAIR_COLORS = ['#2a1d16', '#5a3825', '#a5532b', '#c9a06a', '#8d4a6b'];
@@ -377,10 +377,15 @@ $('gen').onclick = async () => {
   try {
     busy('Готовлю фото…');
     const { mask, send } = buildAiMask(s);
-    const sw = Math.round(W * Math.min(1, 1024 / Math.max(W, H)) / 8) * 8, sh = Math.round(H * Math.min(1, 1024 / Math.max(W, H)) / 8) * 8;
-    const bg = cv(sw, sh); ctx(bg).drawImage(current.img, 0, 0, sw, sh);
-    const mk = cv(sw, sh); ctx(mk).drawImage(send, 0, 0, sw, sh);
-    const [bgBlob, mkBlob] = await Promise.all([toBlob(bg, 'image/jpeg'), toBlob(mk, 'image/png')]);
+    // Send only the head-and-hair area, scaled up to the model's 1024 px: far more detail than the whole photo.
+    const box = maskBox(send, geo.fw * 0.35);
+    const k = 1024 / Math.max(box.w, box.h);
+    const sw = Math.round(box.w * k / 8) * 8, sh = Math.round(box.h * k / 8) * 8;
+    const bg = cv(sw, sh), bgc = ctx(bg);
+    bgc.imageSmoothingQuality = 'high';
+    bgc.drawImage(current.img, box.x, box.y, box.w, box.h, 0, 0, sw, sh);
+    const mk = cv(sw, sh); ctx(mk).drawImage(send, box.x, box.y, box.w, box.h, 0, 0, sw, sh);
+    const [bgBlob, mkBlob] = await Promise.all([toBlob(bg, 'image/png'), toBlob(mk, 'image/png')]);
 
     busy('Подключаюсь к серверу Hugging Face…');
     const { Client, handle_file } = await import(GRADIO);
@@ -402,7 +407,8 @@ $('gen').onclick = async () => {
     const merged = cv(), g = ctx(merged);
     g.drawImage(current.img, 0, 0);
     const layer = cv(), lg = ctx(layer);
-    lg.drawImage(ai, 0, 0, W, H);
+    lg.imageSmoothingQuality = 'high';
+    lg.drawImage(sharpen(ai, sw, sh), box.x, box.y, box.w, box.h);
     lg.globalCompositeOperation = 'destination-in';
     lg.drawImage(alphaCanvas(mask), 0, 0);
     g.drawImage(layer, 0, 0);
@@ -446,9 +452,26 @@ function buildAiMask(s) {
     sharp[i] = v * (1 - (current.lock[i] > 0.3 ? 1 : 0));
   }
   const send = maskCanvas(sharp);
-  const soft = readMask(send, Math.max(2, geo.fw / 45));
+  const soft = readMask(send, Math.max(1.5, geo.fw / 90));
   for (let i = 0; i < soft.length; i++) soft[i] *= 1 - current.lock[i];
   return { mask: soft, send };
+}
+function maskBox(c, pad) {
+  const d = ctx(c).getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 <= x0) return { x: 0, y: 0, w: W, h: H };
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W, x1 + pad); y1 = Math.min(H, y1 + pad);
+  return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+}
+// Light unsharp mask so the generated strands stay crisp after scaling.
+function sharpen(img, w, h) {
+  const c = cv(w, h), g = ctx(c); g.drawImage(img, 0, 0, w, h);
+  const b = cv(w, h), bg = ctx(b); bg.filter = 'blur(1.2px)'; bg.drawImage(img, 0, 0, w, h);
+  const o = g.getImageData(0, 0, w, h), bl = bg.getImageData(0, 0, w, h).data, d = o.data;
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) d[i + j] = d[i + j] + (d[i + j] - bl[i + j]) * 0.6;
+  g.putImageData(o, 0, 0);
+  return c;
 }
 function alphaCanvas(arr) {
   const c = cv(), g = ctx(c), im = g.createImageData(W, H);
