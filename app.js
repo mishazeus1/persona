@@ -8,7 +8,13 @@ const MODELS = {
   face: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
 };
 const GRADIO = 'https://cdn.jsdelivr.net/npm/@gradio/client@2.8.0/+esm';
-const SPACE = 'black-forest-labs/FLUX.1-Fill-dev';
+// Two engines on free Hugging Face GPUs. The daily quota counts GPU seconds, so the faster SDXL gives more generations.
+const ENGINES = {
+  fast: { space: 'diffusers/stable-diffusion-xl-inpainting', name: 'Быстрая' },
+  best: { space: 'black-forest-labs/FLUX.1-Fill-dev', name: 'Качество' },
+};
+let engine = 'fast';
+try { engine = localStorage.getItem('engine') || 'fast'; } catch {}
 const MAX = 1600;
 
 // Presets only set the "own settings" sliders; the prompt and mask are built from the sliders.
@@ -120,6 +126,13 @@ $('undo').onclick = () => {
   setBase(history[history.length - 1]);
   $('undo').hidden = history.length < 2;
 };
+$('engines').innerHTML = Object.entries(ENGINES).map(([k, e]) => `<button class="chip" data-engine="${k}" aria-pressed="${k === engine}">${e.name}</button>`).join('');
+$('engines').onclick = (e) => {
+  const b = e.target.closest('[data-engine]'); if (!b) return;
+  engine = b.dataset.engine;
+  try { localStorage.setItem('engine', engine); } catch {}
+  for (const x of $('engines').children) x.setAttribute('aria-pressed', x === b);
+};
 try { $('token').value = localStorage.getItem('hf_token') || ''; } catch {}
 $('token').oninput = () => { try { localStorage.setItem('hf_token', $('token').value.trim()); } catch {} };
 
@@ -173,7 +186,7 @@ async function load(file) {
     await getModels();
     await setBase(original);
     $('gen').disabled = $('save').disabled = $('reset').disabled = false;
-    note('Генерация идёт на бесплатных серверах Hugging Face и занимает 20–60 секунд.');
+    note('Генерация идёт на бесплатных серверах Hugging Face.');
   } catch (err) {
     console.error(err);
     busy('');
@@ -385,21 +398,26 @@ $('gen').onclick = async () => {
     bgc.imageSmoothingQuality = 'high';
     bgc.drawImage(current.img, box.x, box.y, box.w, box.h, 0, 0, sw, sh);
     const mk = cv(sw, sh); ctx(mk).drawImage(send, box.x, box.y, box.w, box.h, 0, 0, sw, sh);
+    // white + opaque where the hair may change, transparent black elsewhere: both engines read this correctly
+    { const g2 = ctx(mk), im = g2.getImageData(0, 0, sw, sh), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { const v = d[i] > 127 ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = v; }
+      g2.putImageData(im, 0, 0); }
     const [bgBlob, mkBlob] = await Promise.all([toBlob(bg, 'image/png'), toBlob(mk, 'image/png')]);
 
     busy('Подключаюсь к серверу Hugging Face…');
     const { Client, handle_file } = await import(GRADIO);
     let token = $('token').value.trim();
     try { token ||= localStorage.getItem('hf_token') || ''; } catch {}
-    const client = await Client.connect(SPACE, token ? { hf_token: token } : {});
-    busy('ИИ рисует новую причёску, обычно 20–60 секунд…');
+    const client = await Client.connect(ENGINES[engine].space, token ? { hf_token: token } : {});
+    busy(engine === 'fast' ? 'ИИ рисует новую причёску, обычно 10–30 секунд…' : 'ИИ рисует новую причёску, обычно 20–60 секунд…');
     const prompt = `${s.prompt}${hint ? ', ' + hint : ''}. Photorealistic portrait photo, natural hair with sharp detailed strands, keep the original hair color and lighting`;
-    const res = await client.predict('/infer', {
-      edit_images: { background: handle_file(bgBlob), layers: [handle_file(mkBlob)], composite: handle_file(bgBlob) },
-      prompt, seed: 0, randomize_seed: true, width: sw, height: sh, guidance_scale: 30, num_inference_steps: 28,
-    });
-    const out = res.data[0];
-    const url = typeof out === 'string' ? out : out.url;
+    const editor = { background: handle_file(bgBlob), layers: [handle_file(mkBlob)], composite: handle_file(bgBlob) };
+    const res = engine === 'fast'
+      ? await client.predict('/predict', [editor, prompt, 'blurry, low quality, deformed, extra face, extra eyes, bad anatomy, hat, text', 8, 25, 0.99, 'DPMSolverMultistepScheduler-Karras'])
+      : await client.predict('/infer', {
+          edit_images: editor, prompt, seed: 0, randomize_seed: true, width: sw, height: sh, guidance_scale: 30, num_inference_steps: 28,
+        });
+    const url = fileUrl(res.data[0]);
     const blob = await (await fetch(url)).blob();
     const ai = await createImageBitmap(blob);
 
@@ -455,6 +473,16 @@ function buildAiMask(s) {
   const soft = readMask(send, Math.max(1.5, geo.fw / 90));
   for (let i = 0; i < soft.length; i++) soft[i] *= 1 - current.lock[i];
   return { mask: soft, send };
+}
+// Gradio returns a file object, a URL or, for an image slider, a pair (before, after).
+function fileUrl(x) {
+  if (!x) throw new Error('пустой ответ сервера');
+  if (typeof x === 'string') return x;
+  if (Array.isArray(x)) return fileUrl(x[x.length - 1]);
+  if (x.url) return x.url;
+  if (x.image) return fileUrl(x.image);
+  if (x.value) return fileUrl(x.value);
+  throw new Error('неожиданный ответ сервера');
 }
 function maskBox(c, pad) {
   const d = ctx(c).getImageData(0, 0, W, H).data;

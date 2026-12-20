@@ -7,7 +7,7 @@
 <meta name="description" content="Бесплатный фоторедактор портретов: ретушь лица и ИИ-причёски прямо в браузере.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header>
@@ -59,7 +59,9 @@
     <input id="hint" placeholder="например: мягкие волны до плеч">
    </label>
    <button class="btn wide" id="gen" disabled>Применить</button>
-   <p class="sub" id="genNote">Генерация идёт на бесплатных серверах Hugging Face и занимает 20–60 секунд.</p>
+   <p class="sub" id="genNote">Генерация идёт на бесплатных серверах Hugging Face.</p>
+   <div class="engine"><span>Модель ИИ</span><div class="chips2" id="engines"></div></div>
+   <p class="sub">«Быстрая» даёт в 2–3 раза больше бесплатных генераций в день, «Качество» рисует детальнее.</p>
    <button class="btn ghost wide" id="undo" hidden>Вернуть прежнюю причёску</button>
    <h3>Тонкая настройка волос</h3>
    <div id="hairSliders"></div>
@@ -90,6 +92,6 @@
  </aside>
 </main>
 <input type="file" id="file" accept="image/*" hidden>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
