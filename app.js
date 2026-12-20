@@ -11,12 +11,19 @@ const GRADIO = 'https://cdn.jsdelivr.net/npm/@gradio/client@2.8.0/+esm';
 const SPACE = 'black-forest-labs/FLUX.1-Fill-dev';
 const MAX = 1600;
 
+// Presets only set the "own settings" sliders; the prompt and mask are built from the sliders.
 const STYLES = [
-  { id: 'curls', name: 'Объём и кудри', note: 'крупные упругие локоны', prompt: 'big voluminous curly hair, many defined bouncy spiral curls and ringlets all over the head, lots of volume', grow: 0.32, down: 0.5 },
-  { id: 'blowout', name: 'Объём и гладкость', note: 'гладкая укладка с объёмом', prompt: 'big bouncy voluminous blowout hairstyle, smooth glossy hair with lifted roots and rounded volume', grow: 0.22, down: 0.2 },
-  { id: 'long', name: 'Длинные гладкие', note: 'прямые, ниже плеч', prompt: 'long sleek straight glossy hair falling well below the shoulders', grow: 0.07, down: 1.4 },
-  { id: 'waves', name: 'Лёгкие волны', note: 'мягкие волны, чуть объёма', prompt: 'soft loose wavy hair with clear S-shaped waves and gentle volume', grow: 0.16, down: 0.3 },
+  { id: 'curls', name: 'Объём и кудри', note: 'крупные упругие локоны', v: { vol: 80, curl: 75, len: 0, gloss: 50 } },
+  { id: 'blowout', name: 'Объём и гладкость', note: 'гладкая укладка с объёмом', v: { vol: 75, curl: 10, len: 0, gloss: 80 } },
+  { id: 'long', name: 'Длинные гладкие', note: 'прямые, ниже плеч', v: { vol: 40, curl: 5, len: 70, gloss: 80 } },
+  { id: 'waves', name: 'Лёгкие волны', note: 'мягкие волны, чуть объёма', v: { vol: 50, curl: 50, len: 0, gloss: 50 } },
+  { id: 'hollywood', name: 'Голливудские локоны', note: 'гламурные волны на бок', v: { vol: 60, curl: 60, len: 20, gloss: 90 }, extra: 'glamorous hollywood waves with a deep side part' },
+  { id: 'bob', name: 'Каре', note: 'ровное, до подбородка', v: { vol: 40, curl: 5, len: -70, gloss: 60 }, extra: 'neat blunt bob haircut' },
+  { id: 'afro', name: 'Мелкие кудри', note: 'пышные спиральки', v: { vol: 90, curl: 95, len: 0, gloss: 30 } },
+  { id: 'roots', name: 'Прикорневой объём', note: 'прямые, пышные у корней', v: { vol: 65, curl: 5, len: 0, gloss: 60 }, extra: 'lifted roots at the crown' },
 ];
+const AI_SLIDERS = [['vol', 'Объём', 0, 100], ['curl', 'Кудрявость', 0, 100], ['len', 'Длина: короче ← → длиннее', -100, 100], ['gloss', 'Блеск', 0, 100]];
+
 const FACE_SLIDERS = [['skin', 'Гладкость кожи', 50], ['glow', 'Сияние', 15], ['eyes', 'Выразительность глаз', 30], ['lips', 'Цвет губ', 0]];
 const HAIR_SLIDERS = [['hsmooth', 'Гладкость', 0], ['shine', 'Блеск', 0], ['tex', 'Текстура', 0], ['hcolor', 'Окрашивание', 0]];
 const LIP_COLORS = ['#c2185b', '#e0566b', '#a83a3a', '#d98a7a', '#7b1f3a'];
@@ -26,10 +33,13 @@ const $ = (id) => document.getElementById(id);
 const defaults = () => Object.fromEntries([...FACE_SLIDERS, ...HAIR_SLIDERS].map(([k, , v]) => [k, v]));
 let P = { ...defaults(), lipColor: LIP_COLORS[0], hairColor: HAIR_COLORS[1] };
 let style = STYLES[0];
+const A = { ...STYLES[0].v };
 
 // ---------- UI ----------
 const sliderHTML = ([k, label]) =>
   `<div class="row"><label for="s-${k}">${label}<span id="v-${k}">${P[k]}</span></label><input type="range" id="s-${k}" data-k="${k}" min="0" max="100" value="${P[k]}"></div>`;
+const aiSliderHTML = ([k, label, min, max]) =>
+  `<div class="row"><label for="a-${k}">${label}<span id="av-${k}">${A[k]}</span></label><input type="range" id="a-${k}" data-a="${k}" min="${min}" max="${max}" value="${A[k]}"></div>`;
 const swatches = (key, list) => list.map((c) => `<button data-sw="${key}" data-c="${c}" style="background:${c}" aria-label="${c}" aria-pressed="${P[key] === c}"></button>`).join('');
 
 function buildUI() {
@@ -37,6 +47,7 @@ function buildUI() {
   $('hairSliders').innerHTML = HAIR_SLIDERS.map(sliderHTML).join('');
   $('lipColors').innerHTML = swatches('lipColor', LIP_COLORS);
   $('hairColors').innerHTML = swatches('hairColor', HAIR_COLORS);
+  $('aiSliders').innerHTML = AI_SLIDERS.map(aiSliderHTML).join('');
   $('styles').innerHTML = STYLES.map((s) => `<button class="style" data-style="${s.id}" aria-pressed="${s === style}"><b>${s.name}</b><span>${s.note}</span></button>`).join('');
 }
 buildUI();
@@ -50,6 +61,14 @@ for (const t of ['hair', 'face']) {
   };
 }
 document.addEventListener('input', (e) => {
+  const a = e.target.dataset.a;
+  if (a) {
+    A[a] = +e.target.value;
+    $('av-' + a).textContent = e.target.value;
+    style = null;
+    for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', false);
+    return;
+  }
   const k = e.target.dataset.k;
   if (!k) return;
   P[k] = +e.target.value;
@@ -68,6 +87,8 @@ document.addEventListener('click', (e) => {
   const st = e.target.closest('[data-style]');
   if (st) {
     style = STYLES.find((s) => s.id === st.dataset.style);
+    Object.assign(A, style.v);
+    for (const [k] of AI_SLIDERS) { $('a-' + k).value = A[k]; $('av-' + k).textContent = A[k]; }
     for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', b === st);
     if (current && !$('gen').disabled) $('gen').click();
   }
@@ -334,8 +355,24 @@ function draw() {
 if (!gpu) note('Ваш браузер не поддерживает WebGL2, ретушь недоступна.', true);
 
 // ---------- AI hairstyle ----------
+// Turn the sliders into a text prompt for the model and into the size of the repaint area.
+function recipe() {
+  const { vol, curl, len, gloss } = A;
+  const parts = [
+    vol < 25 ? 'sleek flat hair close to the head' : vol < 60 ? 'hair with natural volume' : vol < 85 ? 'big voluminous hair' : 'extremely big voluminous hair',
+    curl < 15 ? 'perfectly straight' : curl < 40 ? 'slightly wavy' : curl < 65 ? 'soft loose S-shaped waves' : curl < 85 ? 'defined bouncy curls' : 'tight spiral ringlet curls all over',
+    len < -50 ? 'short chin-length cut' : len < -15 ? 'shoulder-length cut' : len > 60 ? 'very long hair down to the waist' : len > 15 ? 'long hair falling below the shoulders' : 'same length as before',
+    gloss > 60 ? 'glossy shiny' : gloss < 25 ? 'soft matte texture' : '',
+    style?.extra || '',
+  ].filter(Boolean);
+  return {
+    prompt: parts.join(', '),
+    grow: 0.06 + vol / 100 * 0.28 + curl / 100 * 0.08,
+    down: len > 15 ? 0.3 + len / 100 * 1.6 : 0.3,
+  };
+}
 $('gen').onclick = async () => {
-  const s = style, hint = $('hint').value.trim();
+  const s = recipe(), hint = $('hint').value.trim();
   $('gen').disabled = true;
   try {
     busy('Готовлю фото…');
