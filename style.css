@@ -56,3 +56,22 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .settings{margin-top:14px;font-size:14px}
 .settings summary{cursor:pointer;font-weight:500;min-height:32px}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
+
+/* ---------- phone ---------- */
+@media (max-width: 880px) {
+  header{padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 8px}
+  header p{display:none}
+  h1{font-size:26px}
+  main{padding:0;gap:0}
+  .stage{border-radius:0;min-height:0;padding:28px 16px}
+  .stage:has(#wrap:not([hidden])){position:sticky;top:0;z-index:7;height:46svh;padding:8px;box-shadow:0 6px 16px #0002}
+  .stage canvas{max-height:calc(46svh - 16px)}
+  .empty{padding:12px 0}
+  .empty svg{width:180px}
+  aside{position:static;border-radius:0;border-width:0;padding:16px 16px calc(96px + env(safe-area-inset-bottom,0px))}
+  .styles{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:auto;grid-auto-columns:46%;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px 12px;padding:0 16px 4px;scroll-padding-inline:16px;scrollbar-width:none}
+  .styles::-webkit-scrollbar{display:none}
+  .style{scroll-snap-align:start}
+  .acts{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}
+  .acts .btn{padding:10px 6px;font-size:14px;white-space:nowrap}
+}
